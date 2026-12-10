@@ -1,0 +1,237 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # Official Cypht image
+    # (cypht/cypht on Docker
+    # Hub, the project's own
+    # image per its README),
+    # version-pinned to the
+    # 2.15.0 tag for amd64 and
+    # arm64 (verified from the
+    # Docker Hub API), not
+    # latest. The image is
+    # bundled unmodified.
+    # Cypht is LGPL-2.1
+    # licensed, bundled
+    # dependencies under their
+    # own licences, and the
+    # Cypht name is a trademark
+    # of its owner (see the
+    # .lang, disclosed in all
+    # 26 languages). It is a
+    # webmail aggregator for
+    # IMAP/SMTP, JMAP and EWS
+    # accounts in one container
+    # on this one port. No
+    # external database is
+    # used: authentication is
+    # dynamic (the user picks
+    # a mail provider such as
+    # Gmail or Outlook.com, or
+    # Other for autodiscovery,
+    # and logs in with that
+    # mail account), sessions
+    # are PHP sessions, user
+    # settings are files, and
+    # the database the image
+    # entrypoint sets up is an
+    # embedded SQLite file in
+    # the app data folder.
+    image: cypht/cypht:2.15.0
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # The TOS app data folder
+    # is /var/lib/hm3 in the
+    # container: users/ holds
+    # per-user settings files
+    # (including any mail
+    # account passwords the
+    # user chooses to save
+    # between logins),
+    # attachments/ holds
+    # uploaded attachments,
+    # and db/cypht.sqlite is
+    # the embedded SQLite
+    # database. Privacy:
+    # anyone who can read the
+    # app data folder can read
+    # these files; protect and
+    # back it up. Deleting the
+    # app data folder deletes
+    # them (disclosed in all
+    # 26 languages). Mail
+    # itself stays on the
+    # mail provider's servers.
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__/data:/var/lib/hm3
+    # Web interface (80 inside
+    # the container) at
+    # http://<NAS>:18432/.
+    # There is no fixed
+    # default credential and
+    # no local account: the
+    # user logs in with their
+    # own mail account at the
+    # provider they select
+    # (Gmail, Outlook.com,
+    # Yahoo, iCloud, Fastmail
+    # and others, or Other for
+    # autodiscovery). WARNING:
+    # the page is plain HTTP,
+    # so the mail password
+    # typed at login crosses
+    # the LAN unencrypted on
+    # its way to the NAS. Use
+    # it only on a trusted LAN
+    # (or behind a VPN /
+    # authenticating HTTPS
+    # reverse proxy) and never
+    # expose it to the
+    # internet (see the .lang,
+    # disclosed in all 26
+    # languages). Only this
+    # one host port is
+    # published; the image's
+    # internal php-fpm port
+    # 9000 is not published.
+    ports:
+      - "18432:80"
+    # AUTH_TYPE=dynamic with
+    # DYNAMIC_HOST=false shows
+    # the mail provider
+    # selector at login.
+    # SESSION_TYPE=PHP and
+    # USER_CONFIG_TYPE=file
+    # keep sessions and user
+    # settings out of any
+    # external database;
+    # DB_DRIVER=sqlite points
+    # the entrypoint's database
+    # setup at the embedded
+    # SQLite file in the app
+    # data folder.
+    # ENABLE_REDIS=false and
+    # ENABLE_MEMCACHED=false
+    # turn off the upstream
+    # cache defaults (no Redis
+    # or Memcached server is
+    # used). DISABLE_VERSION_
+    # CHECK=true turns off the
+    # upstream api.github.com
+    # release check.
+    # ALLOW_EXTERNAL_IMAGE_
+    # SOURCES=false keeps
+    # external images in mail
+    # blocked. CYPHT_MODULES
+    # is the upstream module
+    # list plus dynamic_login.
+    # No credential is
+    # packaged.
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - no_proxy=127.0.0.1,localhost
+      - AUTH_TYPE=dynamic
+      - DYNAMIC_HOST=false
+      - DYNAMIC_USER=false
+      - SESSION_TYPE=PHP
+      - USER_CONFIG_TYPE=file
+      - USER_SETTINGS_DIR=/var/lib/hm3/users
+      - ATTACHMENT_DIR=/var/lib/hm3/attachments
+      - DB_DRIVER=sqlite
+      - DB_NAME=/var/lib/hm3/db/cypht.sqlite
+      - ENABLE_REDIS=false
+      - ENABLE_MEMCACHED=false
+      - DISABLE_VERSION_CHECK=true
+      - ALLOW_EXTERNAL_IMAGE_SOURCES=false
+      - CYPHT_MODULES=core,contacts,local_contacts,ldap_contacts,gmail_contacts,feeds,jmap,imap,smtp,account,idle_timer,desktop_notifications,calendar,themes,nux,developer,profiles,imap_folders,sievefilters,tags,history,scheduled_sends,dynamic_login
+    user: "0:0"
+    # Root is explicit. The
+    # official image has no
+    # USER and its entrypoint
+    # runs as root: it creates
+    # and chowns the settings
+    # and attachment folders
+    # to www-data, generates
+    # the site configuration,
+    # and starts supervisord
+    # (nginx and php-fpm,
+    # whose workers run as
+    # www-data) binding port
+    # 80. The wrapper below
+    # also needs root to
+    # prepare the app data
+    # folder. This root
+    # exemption is disclosed
+    # in the .lang in all 26
+    # languages.
+    # Third-party API
+    # disclosure: Cypht
+    # connects to the mail
+    # servers of the provider
+    # the user selects or adds
+    # (for example Gmail,
+    # Outlook.com, Yahoo,
+    # iCloud or Fastmail, or an
+    # autodiscovered or
+    # user-added IMAP/SMTP,
+    # JMAP or EWS server),
+    # sending the entered mail
+    # credentials and mail
+    # there; user-added feed
+    # (RSS/Atom) URLs and
+    # calendar/contacts
+    # services are contacted
+    # only if the user
+    # configures them. Mail
+    # servers on private/LAN
+    # addresses cannot be
+    # added (upstream
+    # allow_internal_servers
+    # stays off). The upstream
+    # api.github.com version
+    # check is disabled above
+    # and no telemetry is
+    # sent. This is disclosed
+    # in the .lang in all 26
+    # languages.
+    # Wrapper: prepare the app
+    # data subfolders and the
+    # embedded SQLite file
+    # (owned by www-data so
+    # php-fpm can write it and
+    # its journal), then exec
+    # the image's own
+    # entrypoint, which sets
+    # up the SQLite schema,
+    # generates the site
+    # configuration and starts
+    # nginx and php-fpm.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        mkdir -p /var/lib/hm3/users /var/lib/hm3/attachments /var/lib/hm3/db
+        touch /var/lib/hm3/db/cypht.sqlite
+        chown www-data:www-data /var/lib/hm3/db /var/lib/hm3/db/cypht.sqlite
+        exec docker-entrypoint.sh
+    healthcheck:
+      # HTTP probe of the login
+      # page with the image's
+      # own curl (the same probe
+      # the image's own
+      # HEALTHCHECK uses). Proxy
+      # variables are unset first
+      # so the probe always goes
+      # directly to loopback.
+      test: ["CMD-SHELL", "unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY; curl --fail -s -o /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+x-app-meta:
+  web:
+    port: 18432
+    protocol: http

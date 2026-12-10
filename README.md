@@ -1,0 +1,32 @@
+# cypht for TOS 7 (TerraMaster App Center package)
+
+A TOS 7 Docker application package for cypht 2.15.0,
+packaged unmodified from the official upstream Docker image.
+Official site: https://github.com/cypht-org/cypht
+Help / documentation: https://cypht.org
+Publisher: fe2131-art
+
+## Package contents
+
+The submitted package (`cypht-fe2131art.tar.gz`, attached to this
+repository's Releases) contains exactly four files at the root:
+`config.ini`, `cypht-fe2131art.lang`, `cypht-fe2131art.svg` and
+`docker-compose.yml`, per Chapter 9 of the TOS 7 Application
+Development Guide. This repository holds the package sources
+(`src/`), the build script (`build_packages.py`) and the upstream
+licence text (`upstream-LICENSE.txt`).
+
+## Privacy policy
+
+Privacy policy: this package stores all application data only in its TOS data folder on this NAS. The packager collects no personal data, and no data is shared with third parties except as stated in the third-party API disclosure below. Data is retained until the user deletes it in the application or uninstalls with data deletion; users can access, correct and delete their data through the application and the NAS file manager, which is also the deletion channel. Security measures: keep the NAS and this application updated and use it on a trusted network as described above. Licence: packaged unmodified from the official upstream Docker image under the LGPL-2.1 licence; the full licence text is in the public source repository (upstream-LICENSE.txt) and all trademarks belong to their owners. Third-party API disclosure: Cypht connects to the mail servers the user selects or adds: the IMAP/SMTP servers of Gmail, Outlook.com, Yahoo, iCloud, Fastmail and other listed providers, an autodiscovered server, or user-added IMAP/SMTP, JMAP or EWS servers, sending the entered mail credentials and mail there; user-added RSS/Atom feeds and calendar/contacts services are contacted only if configured. Private/LAN mail servers cannot be added. The upstream api.github.com version check is disabled and no telemetry is sent. Root-start exemption: the official cypht/cypht image has no USER and its entrypoint runs as root: it creates and chowns the settings and attachment folders to www-data, generates the site configuration, and starts supervisord (nginx and php-fpm, workers as www-data) binding port 80; the wrapper also needs root to prepare the TOS app data folder
+
+## Licence
+
+Upstream licence: LGPL-2.1
+(full text in `upstream-LICENSE.txt`). This packaging is not
+affiliated with or endorsed by the upstream project; all
+trademarks belong to their owners.
+
+## Third-party API disclosure
+
+Third-party API disclosure: Cypht connects to the mail servers the user selects or adds: the IMAP/SMTP servers of Gmail, Outlook.com, Yahoo, iCloud, Fastmail and other listed providers, an autodiscovered server, or user-added IMAP/SMTP, JMAP or EWS servers, sending the entered mail credentials and mail there; user-added RSS/Atom feeds and calendar/contacts services are contacted only if configured. Private/LAN mail servers cannot be added. The upstream api.github.com version check is disabled and no telemetry is sent.
