@@ -145,26 +145,18 @@ services:
       - DISABLE_VERSION_CHECK=true
       - ALLOW_EXTERNAL_IMAGE_SOURCES=false
       - CYPHT_MODULES=core,contacts,local_contacts,ldap_contacts,gmail_contacts,feeds,jmap,imap,smtp,account,idle_timer,desktop_notifications,calendar,themes,nux,developer,profiles,imap_folders,sievefilters,tags,history,scheduled_sends,dynamic_login
-    user: "0:0"
-    # Root is explicit. The
-    # official image has no
-    # USER and its entrypoint
-    # runs as root: it creates
-    # and chowns the settings
-    # and attachment folders
-    # to www-data, generates
-    # the site configuration,
-    # and starts supervisord
-    # (nginx and php-fpm,
-    # whose workers run as
-    # www-data) binding port
-    # 80. The wrapper below
-    # also needs root to
-    # prepare the app data
-    # folder. This root
-    # exemption is disclosed
-    # in the .lang in all 26
-    # languages.
+    # V1 remediation 2026-12-15 (campaign batch B4): runs as
+    # uid 33 (www-data), the uid the nginx/php-fpm workers
+    # already ran as. The image entrypoint cannot run as uid
+    # 33 (it chowns the settings/attachment folders and
+    # /var/lib/nginx, removes /var/www and symlinks site/,
+    # and supervisord/nginx write pid/log/temp under
+    # root-owned paths), so the wrapper below copies the app
+    # tree to the data folder on first start and runs the
+    # patched entrypoint against the copy, with generated
+    # nginx/supervisord configs under /tmp. The TOS installer
+    # chowns the app data folder (/var/lib/hm3) to this UID.
+    user: "33:33"
     # Third-party API
     # disclosure: Cypht
     # connects to the mail
@@ -195,18 +187,24 @@ services:
     # sent. This is disclosed
     # in the .lang in all 26
     # languages.
-    # Wrapper: prepare the app
-    # data subfolders and the
-    # embedded SQLite file
-    # (owned by www-data so
-    # php-fpm can write it and
-    # its journal), then exec
-    # the image's own
-    # entrypoint, which sets
-    # up the SQLite schema,
-    # generates the site
-    # configuration and starts
-    # nginx and php-fpm.
+    # Wrapper (design B): copy the whole app tree to the data
+    # folder on first start and run the patched entrypoint
+    # against the copy, so the generated site files
+    # (config/dynamic.php, site.css, site.js, site/) land on
+    # writable storage. The copy is ~83 MB and is skipped on
+    # later starts (marker file .app-copy-2.15.0); the marker
+    # name carries the image version so an upgrade re-copies.
+    # nginx/supervisord configs are generated under /tmp with
+    # pid/log/temp paths redirected there. The relative
+    # `include fastcgi_params;` is rewritten to its absolute
+    # path, since a config under /tmp would otherwise resolve
+    # it to /tmp/fastcgi_params (nginx resolves relative
+    # includes against the config file's directory).
+    # entrypoint's chown lines become no-ops in the patched
+    # copy (deleting them would leave an empty if-block, a
+    # syntax error), its rm -r /var/www and ln -s lines are
+    # removed, and its APP_DIR is rewritten to the copy.
+    # No file bind-mount is used.
     entrypoint:
       - /bin/sh
       - -c
@@ -214,8 +212,23 @@ services:
         set -e
         mkdir -p /var/lib/hm3/users /var/lib/hm3/attachments /var/lib/hm3/db
         touch /var/lib/hm3/db/cypht.sqlite
-        chown www-data:www-data /var/lib/hm3/db /var/lib/hm3/db/cypht.sqlite
-        exec docker-entrypoint.sh
+        if [ ! -f /var/lib/hm3/.app-copy-2.15.0 ]; then
+          rm -rf /var/lib/hm3/app.tmp /var/lib/hm3/app
+          cp -r /usr/local/share/cypht /var/lib/hm3/app.tmp
+          mv /var/lib/hm3/app.tmp /var/lib/hm3/app
+          touch /var/lib/hm3/.app-copy-2.15.0
+        fi
+        mkdir -p /tmp/nginx-tmp/body /tmp/nginx-tmp/proxy /tmp/nginx-tmp/fastcgi /tmp/nginx-tmp/uwsgi /tmp/nginx-tmp/scgi
+        sed -e 's|^pid .*|pid /tmp/nginx.pid;|' -e 's|root /var/www;|root /var/lib/hm3/app/site;|' -e 's|include fastcgi_params;|include /etc/nginx/fastcgi_params;|' -e '/gzip_disable "msie6";/a\
+            client_body_temp_path /tmp/nginx-tmp/body;\
+            proxy_temp_path /tmp/nginx-tmp/proxy;\
+            fastcgi_temp_path /tmp/nginx-tmp/fastcgi;\
+            uwsgi_temp_path /tmp/nginx-tmp/uwsgi;\
+            scgi_temp_path /tmp/nginx-tmp/scgi;' /etc/nginx/nginx.conf > /tmp/nginx.conf
+        sed -e 's|^logfile=.*|logfile=/tmp/supervisord.log|' -e 's|^pidfile=.*|pidfile=/tmp/supervisord.pid|' -e 's|command=/usr/sbin/nginx -g "daemon off;"|command=/usr/sbin/nginx -c /tmp/nginx.conf -g "daemon off;"|' /etc/supervisord.conf > /tmp/supervisord.conf
+        cp /usr/local/bin/docker-entrypoint.sh /tmp/docker-entrypoint.sh
+        sed -i -e 's|^[[:space:]]*chown .*|:|' -e '\|^rm -r /var/www$$|d' -e '\|^ln -s |d' -e 's|supervisord -c /etc/supervisord.conf|supervisord -c /tmp/supervisord.conf|' -e 's|^APP_DIR=/usr/local/share/cypht$$|APP_DIR=/var/lib/hm3/app|' /tmp/docker-entrypoint.sh
+        exec sh /tmp/docker-entrypoint.sh
     healthcheck:
       # HTTP probe of the login
       # page with the image's
@@ -229,7 +242,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 60s
+      start_period: 180s
 
 x-app-meta:
   web:
